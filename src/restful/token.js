@@ -261,6 +261,32 @@ function createTokenItem(payload, options = {}) {
         );
     }
 
+    // ---- Workers 补丁：兼容新版前端的 expiresValue / expiresUnit（含“长期有效”） ----
+    // 新版前端不再直接用 expiresIn；本后端为旧版，这里把它换算回来。
+    if (
+        (options?.expiresIn == null || options.expiresIn === '') &&
+        options?.expiresUnit != null &&
+        options.expiresUnit !== ''
+    ) {
+        const _unit = String(options.expiresUnit).trim();
+        if (_unit === 'lifetime') {
+            // 长期有效：不加过期时间（mode 置空 => 走无过期分支）
+            options = { ...options, mode: undefined, expiresIn: undefined };
+        } else {
+            const _per = {
+                day: 24 * 60 * 60 * 1000,
+                month: 30 * 24 * 60 * 60 * 1000,
+                season: 90 * 24 * 60 * 60 * 1000,
+                year: 365 * 24 * 60 * 60 * 1000,
+            }[_unit];
+            const _v = Number(options?.expiresValue);
+            if (_per && Number.isFinite(_v) && _v > 0) {
+                options = { ...options, expiresIn: String(_v * _per) };
+            }
+        }
+    }
+    // ---- /Workers 补丁 ----
+
     const expirationMode =
         normalizeExpirationMode(options?.mode) ??
         inferLegacyExpirationMode(options);
