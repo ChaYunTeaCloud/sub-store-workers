@@ -35,6 +35,7 @@ import {
     normalizeBackendPath,
     matchesBackendPath,
     stripBackendPath,
+    isBackendPath,
 } from '@/utils/backend-path';
 
 // CORS 响应头。集中在一处，便于后续从 '*' 收紧为白名单时单点修改
@@ -164,6 +165,12 @@ export default {
                     }
                     request = new Request(newUrl.toString(), request);
                 }
+            }
+
+            // 非后端路径（页面/静态资源）→ 交给静态资源：命中文件返回文件，未命中返回 index.html（SPA 回退）。
+            // 避免走后面对 express 的兜底（它会 302 到官方前端）。见 _analysis/specs/2026-12-04-spa-routing-and-sw-design.md
+            if (!isBackendPath(pathname)) {
+                return env.ASSETS.fetch(request);
             }
 
             // 注入环境变量
