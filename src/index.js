@@ -141,12 +141,14 @@ export default {
                     // 直接访问 /api/* 没带前缀，拒绝
                     return jsonFailure(401, 'Unauthorized');
                 }
-                if (pathname === backendPath) {
-                    // 精确匹配前缀，重定向到带 / 的路径
+                // 打开 /<密码> → 跳到首页，并让前端把「当前域 + 该路径」自动设为后端
+                // （落到 / = 静态资源里的自托管前端，而不是掉进 Worker 的页面兜底）
+                if (pathname === backendPath || pathname === backendPath + '/') {
+                    const magicPath = backendPath.replace(/^\/+/, '');
                     return new Response(null, {
                         status: 302,
                         headers: {
-                            'Location': new URL(backendPath + '/', request.url).toString(),
+                            'Location': new URL('/?magicpath=' + encodeURIComponent(magicPath), request.url).toString(),
                             ...CORS_HEADERS,
                         },
                     });
