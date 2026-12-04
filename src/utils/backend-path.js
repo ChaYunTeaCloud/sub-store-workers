@@ -74,7 +74,7 @@ export function stripBackendPath(pathname, backendPath) {
  * 以此为前缀的请求走 express 路由；其余一律视为页面/静态资源，交给静态资源(SPA)。
  * ⚠️ 上游若新增非 '/api/' 前缀（例如新的 /xxx/），必须同步追加，否则该路由会被当成页面。
  */
-export const BACKEND_PREFIXES = ['/api/', '/share/', '/download/'];
+export const BACKEND_PREFIXES = Object.freeze(['/api/', '/share/', '/download/']);
 
 /** @param {string} pathname @returns {boolean} */
 export function isBackendPath(pathname) {
