@@ -146,6 +146,9 @@ npm run deploy:pages
 > sed -i 's#registerType: "prompt"#registerType: "autoUpdate"#' vite.config.ts
 > sed -i -E 's#^([[:space:]]*)navigateFallbackDenylist:.*$#\1navigateFallbackDenylist: [/.*/],#' vite.config.ts
 > sed -i -E "s#^([[:space:]]*workbox:[[:space:]]*\{)[[:space:]]*\$#\1\n          globIgnores: ['**/*.html'],#" vite.config.ts
+> # 与 CI 一致：默认后端指向当前域，不再指向第三方 sub.store
+> sed -i "s#^VITE_API_URL[[:space:]]*=.*#VITE_API_URL = ''#" .env.production
+> sed -i "s#import.meta.env.VITE_API_URL || 'https://sub.store'#import.meta.env.VITE_API_URL || window.location.origin#" src/hooks/useHostAPI.ts
 > npx vite build
 > cp -r dist ../sub-store-workers/frontend-dist
 > ```

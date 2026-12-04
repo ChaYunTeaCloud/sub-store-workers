@@ -139,7 +139,7 @@ function getEnv(req, res) {
             {
                 status: 'success',
                 data: {
-                    guide: '⚠️⚠️⚠️ 您当前看到的是后端的响应. 若想配合前端使用, 可访问官方前端 https://sub-store.vercel.app 后自行配置后端地址, 或一键配置后端 https://sub-store.vercel.app?api=https://a.com/xxx (假设 https://a.com 是你后端的域名, /xxx 是自定义路径). 需注意 HTTPS 前端无法请求非本地的 HTTP 后端(部分浏览器上也无法访问本地 HTTP 后端). 请配置反代或在局域网自建 HTTP 前端. 如果还有问题, 可查看此排查说明: https://t.me/zhetengsha/1068',
+                    guide: '⚠️ 您当前看到的是后端的 API 响应，不是前端界面。打开你的后端域名根路径即可进入自托管前端（会自动连接本后端）；若用第三方前端，请把「后端地址」填成 https://<你的后端域名>/<自定义路径>（末尾路径不可省）。注意 HTTPS 前端无法请求非本地的 HTTP 后端。',
                     ...env,
                     meta,
                     feature,

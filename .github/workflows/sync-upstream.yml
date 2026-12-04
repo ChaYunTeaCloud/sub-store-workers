@@ -213,6 +213,16 @@ jobs:
           sed -i -E 's#^([[:space:]]*)navigateFallbackDenylist:.*$#\1navigateFallbackDenylist: [/.*/],#' vite.config.ts
           # 3) 不预缓存 HTML：否则 SW 会把旧 index.html 直接回吐，绕过 Worker 的运行时注入
           sed -i -E "s#^([[:space:]]*workbox:[[:space:]]*\{)[[:space:]]*\$#\1\n          globIgnores: ['**/*.html'],#" vite.config.ts
+          # 4) 默认后端指向当前域：清空 VITE_API_URL，并把回退值从第三方 sub.store 改为同源
+          sed -i "s#^VITE_API_URL[[:space:]]*=.*#VITE_API_URL = ''#" .env.production
+          sed -i "s#import.meta.env.VITE_API_URL || 'https://sub.store'#import.meta.env.VITE_API_URL || window.location.origin#" src/hooks/useHostAPI.ts
+          # 4) 护栏：默认后端不得再指向第三方
+          if grep -q 'sub.store' .env.production; then
+            echo "::error::frontend default backend still points to sub.store (.env.production)"; exit 1
+          fi
+          if grep -q "'https://sub.store'" src/hooks/useHostAPI.ts; then
+            echo "::error::frontend default backend still points to sub.store (useHostAPI.ts)"; exit 1
+          fi
           # 3) 护栏 a：配置必须生效
           if ! grep -qF 'navigateFallbackDenylist: [/.*/]' vite.config.ts; then
             echo "::error::frontend patch failed: navigateFallbackDenylist not set to deny-all"; exit 1
