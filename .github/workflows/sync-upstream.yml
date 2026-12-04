@@ -203,7 +203,7 @@ jobs:
           # 2) 让已有浏览器里的旧 SW 能自动更新
           sed -i 's#registerType: "prompt"#registerType: "autoUpdate"#' vite.config.ts
           # 3) 护栏：补丁必须生效，否则构建失败（防上游改文件形状导致静默失效）
-          if grep -q 'navigateFallback' vite.config.ts; then
+          if grep -qE '^[[:space:]]*navigateFallback[[:space:]]*:' vite.config.ts; then
             echo "::error::frontend patch failed: navigateFallback still present"; exit 1
           fi
           if ! grep -q 'registerType: "autoUpdate"' vite.config.ts; then
