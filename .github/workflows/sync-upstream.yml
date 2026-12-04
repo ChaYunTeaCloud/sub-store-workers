@@ -204,9 +204,14 @@ jobs:
           #    （vite-plugin-pwa 即使删掉 navigateFallback 仍会默认生成 NavigationRoute，
           #     故改用 denylist 命中一切 → NavigationRoute 永不生效；资源缓存保留。）
           sed -i -E 's#^([[:space:]]*)navigateFallbackDenylist:.*$#\1navigateFallbackDenylist: [/.*/],#' vite.config.ts
+          # 3) 不预缓存 HTML：否则 SW 会把旧 index.html 直接回吐，绕过 Worker 的运行时注入
+          sed -i -E "s#^([[:space:]]*workbox:[[:space:]]*\{)[[:space:]]*\$#\1\n          globIgnores: ['**/*.html'],#" vite.config.ts
           # 3) 护栏 a：配置必须生效
           if ! grep -qF 'navigateFallbackDenylist: [/.*/]' vite.config.ts; then
             echo "::error::frontend patch failed: navigateFallbackDenylist not set to deny-all"; exit 1
+          fi
+          if ! grep -q "globIgnores" vite.config.ts; then
+            echo "::error::frontend patch failed: globIgnores not added (HTML would be precached)"; exit 1
           fi
           if ! grep -q 'registerType: "autoUpdate"' vite.config.ts; then
             echo "::error::frontend patch failed: registerType not changed"; exit 1
@@ -218,6 +223,9 @@ jobs:
           # 3b) 护栏 b：构建产物的 SW 必须已把导航 denylist 设为“命中一切”
           if ! grep -qF 'denylist:[/.*/]' dist/sw.js; then
             echo "::error::emitted SW does not deny-all navigations (dist/sw.js)"; exit 1
+          fi
+          if grep -qE 'url: ?"index\.html"' dist/sw.js; then
+            echo "::error::index.html is still precached by the SW (would bypass Worker injection)"; exit 1
           fi
           rm -rf ../sub-store-workers/frontend-dist
           cp -r dist ../sub-store-workers/frontend-dist
