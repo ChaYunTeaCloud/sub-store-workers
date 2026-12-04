@@ -190,7 +190,9 @@ jobs:
 
           [assets]
           directory = "./frontend-dist"
-          not_found_handling = "none"
+          binding = "ASSETS"
+          not_found_handling = "single-page-application"
+          run_worker_first = ["/*"]
 
           [triggers]
           crons = ["55 15 * * *"]
