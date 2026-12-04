@@ -36,6 +36,7 @@ import {
     matchesBackendPath,
     stripBackendPath,
     isBackendPath,
+    isReservedBackendPath,
 } from '@/utils/backend-path';
 
 // CORS 响应头。集中在一处，便于后续从 '*' 收紧为白名单时单点修改
@@ -144,11 +145,12 @@ export default {
             if (isAuthDisabledManagementApi) {
                 console.warn(`[Security] SUB_STORE_FRONTEND_BACKEND_PATH is not configured; management API is publicly accessible: ${pathname}`);
             }
+            // 密码前缀与"保留根"（/api、/share、/download）冲突时给出告警：
+            // 前缀分支已重排，功能可用，但语义混乱、且易被猜中，务必改用随机密码。
+            if (backendPath && isReservedBackendPath(backendPath)) {
+                console.warn(`[Security] SUB_STORE_FRONTEND_BACKEND_PATH "${backendPath}" collides with a reserved backend root; choose a different secret.`);
+            }
             if (backendPath) {
-                if (!isPublicPath && pathname.startsWith('/api/')) {
-                    // 直接访问 /api/* 没带前缀，拒绝
-                    return jsonFailure(401, 'Unauthorized');
-                }
                 if (pathname === backendPath || pathname === backendPath + '/') {
                     // 打开 /<密码> → 只跳到根路径（不带任何参数）。
                     // 同时下发一个 2 分钟有效的 HttpOnly cookie，作为"允许把后端注入页面"的凭据；
@@ -164,6 +166,8 @@ export default {
                         },
                     });
                 }
+                // 先判"带前缀"再判"裸管理 API"：顺序很关键——密码前缀本身若以 /api/…
+                // 开头（保留根），放在前面会让请求先撞 401 → 永远走不到剥离 → 锁死。
                 if (matchesBackendPath(pathname, backendPath)) {
                     // 带了前缀，剥离后交给路由
                     pathname = stripBackendPath(pathname, backendPath);
@@ -174,6 +178,12 @@ export default {
                         newUrl.searchParams.set('share', 'true');
                     }
                     request = new Request(newUrl.toString(), request);
+                } else if (
+                    !isPublicPath &&
+                    (pathname === '/api' || pathname.startsWith('/api/'))
+                ) {
+                    // 直接访问 /api（含无尾斜杠）没带前缀，拒绝
+                    return jsonFailure(401, 'Unauthorized');
                 }
             }
 

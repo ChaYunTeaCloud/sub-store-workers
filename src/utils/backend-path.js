@@ -76,7 +76,35 @@ export function stripBackendPath(pathname, backendPath) {
  */
 export const BACKEND_PREFIXES = Object.freeze(['/api/', '/share/', '/download/']);
 
+/**
+ * 保留根（无尾斜杠）：这些路径天然属于后端，**不能**用作密码前缀。
+ * 用作密码前缀会与后端路由边界冲突（见 isReservedBackendPath）。
+ */
+export const RESERVED_BACKEND_ROOTS = Object.freeze([
+    '/api',
+    '/share',
+    '/download',
+]);
+
 /** @param {string} pathname @returns {boolean} */
 export function isBackendPath(pathname) {
-    return BACKEND_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    return (
+        BACKEND_PREFIXES.some((prefix) => pathname.startsWith(prefix)) ||
+        RESERVED_BACKEND_ROOTS.some((root) => pathname === root)
+    );
+}
+
+/**
+ * 密码前缀是否与保留根冲突（等于某个根，或以 `根 + '/'` 开头）。
+ * 命中时后端仍可用（前缀分支已重排），但语义混乱、且易被猜中，应改随机密码。
+ *
+ * @param {string} backendPath - 已归一化的前缀
+ * @returns {boolean}
+ */
+export function isReservedBackendPath(backendPath) {
+    if (!backendPath) return false;
+    return RESERVED_BACKEND_ROOTS.some(
+        (root) =>
+            backendPath === root || backendPath.startsWith(`${root}/`),
+    );
 }

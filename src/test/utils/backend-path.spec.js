@@ -6,6 +6,8 @@ import {
     matchesBackendPath,
     stripBackendPath,
     isBackendPath,
+    isReservedBackendPath,
+    RESERVED_BACKEND_ROOTS,
 } from '@/utils/backend-path';
 
 describe('backend path', function () {
@@ -57,6 +59,15 @@ describe('backend path', function () {
             expect(matchesBackendPath('/api/subs', '/secret')).to.equal(false);
             expect(matchesBackendPath('/api/subs', '')).to.equal(false);
         });
+
+        it('matches and strips a reserved-prefix secret without locking out', function () {
+            expect(matchesBackendPath('/api/api/utils/env', '/api')).to.equal(
+                true,
+            );
+            expect(stripBackendPath('/api/api/utils/env', '/api')).to.equal(
+                '/api/utils/env',
+            );
+        });
     });
 
     describe('stripBackendPath', function () {
@@ -83,7 +94,7 @@ describe('backend path', function () {
     });
 
     describe('isBackendPath', function () {
-        it('treats the backend prefixes as backend paths', function () {
+        it('treats backend prefixes (with slash) as backend paths', function () {
             expect(isBackendPath('/api/utils/env')).to.equal(true);
             expect(isBackendPath('/api/')).to.equal(true);
             expect(isBackendPath('/share/sub/MySub')).to.equal(true);
@@ -91,13 +102,42 @@ describe('backend path', function () {
             expect(isBackendPath('/download/collection/MyCol')).to.equal(true);
         });
 
-        it('treats page and asset paths as non-backend', function () {
+        it('treats reserved roots without a trailing slash as backend paths', function () {
+            expect(isBackendPath('/api')).to.equal(true);
+            expect(isBackendPath('/share')).to.equal(true);
+            expect(isBackendPath('/download')).to.equal(true);
+        });
+
+        it('treats page, asset and lookalike paths as non-backend', function () {
             expect(isBackendPath('/')).to.equal(false);
             expect(isBackendPath('/subs')).to.equal(false);
-            expect(isBackendPath('/opaque-backend-path')).to.equal(false);
             expect(isBackendPath('/index.js')).to.equal(false);
             expect(isBackendPath('/assets/main-abc12345.js')).to.equal(false);
-            expect(isBackendPath('/api')).to.equal(false); // 无尾斜杠不算（前缀为 /api/）
+            expect(isBackendPath('/apifoo')).to.equal(false);
+            expect(isBackendPath('/api-docs')).to.equal(false);
+            expect(isBackendPath('/sharing')).to.equal(false);
+        });
+    });
+
+    describe('isReservedBackendPath', function () {
+        it('flags reserved roots and their descendants', function () {
+            expect(RESERVED_BACKEND_ROOTS).to.deep.equal([
+                '/api',
+                '/share',
+                '/download',
+            ]);
+            expect(isReservedBackendPath('/api')).to.equal(true);
+            expect(isReservedBackendPath('/api/x')).to.equal(true);
+            expect(isReservedBackendPath('/share/sub')).to.equal(true);
+            expect(isReservedBackendPath('/download/collection/x')).to.equal(
+                true,
+            );
+        });
+
+        it('ignores lookalikes and normal secrets', function () {
+            expect(isReservedBackendPath('/api-docs')).to.equal(false);
+            expect(isReservedBackendPath('/uRXSecret')).to.equal(false);
+            expect(isReservedBackendPath('')).to.equal(false);
         });
     });
 });

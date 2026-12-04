@@ -53,6 +53,14 @@ done
 RAND_RAW="${RAND_RAW:0:LENGTH}"
 PATH_VALUE="/${RAND_RAW}"
 
+# 防御：密码不得与"保留根"（/api、/share、/download）冲突（否则语义混乱、易被猜中）
+case "$PATH_VALUE" in
+    /api|/api/*|/share|/share/*|/download|/download/*)
+        echo "[rotate-secret] 生成的密码与保留前缀冲突，请重跑。" >&2
+        exit 1
+        ;;
+esac
+
 echo "[rotate-secret] 已生成新密码，长度 ${#PATH_VALUE} 位（含 /）"
 
 # 复制到剪贴板（可选）
