@@ -110,9 +110,6 @@ export default {
 
     async fetch(request, env, ctx) {
         try {
-            const kvError = validateKVBinding(env);
-            if (kvError) return kvError.response;
-
             // CORS 预检
             if (request.method === 'OPTIONS') {
                 return new Response(null, {
@@ -228,6 +225,11 @@ export default {
                     '[Security] ASSETS binding missing; page path not served, falling through',
                 );
             }
+
+            // KV 校验后移：只有真正要进 express 路由（后端路径）时才要求 KV。
+            // 这样缺 KV 时，页面/静态资源、/<密码> 302 仍正常，不再整站 500。
+            const kvError = validateKVBinding(env);
+            if (kvError) return kvError.response;
 
             // 注入环境变量
             globalThis.__workerEnv = env;

@@ -249,7 +249,7 @@ jobs:
           directory = "./frontend-dist"
           binding = "ASSETS"
           not_found_handling = "single-page-application"
-          run_worker_first = ["/*"]
+          run_worker_first = ["/*", "!/assets/*"]
 
           [triggers]
           crons = ["55 15 * * *"]
@@ -263,6 +263,10 @@ jobs:
           sed -i "s/__KV_ID__/${{ secrets.KV_NAMESPACE_ID }}/" wrangler.toml
           echo "Generated wrangler.toml:"
           cat wrangler.toml
+          # 护栏：/assets/* 必须由静态资源直出（负向模式），避免每个资源请求都调用 Worker
+          grep -qF 'run_worker_first = ["/*", "!/assets/*"]' wrangler.toml || {
+            echo "::error::run_worker_first must bypass /assets/* (expected [\"/*\", \"!/assets/*\"])"; exit 1;
+          }
 
       - name: Deploy Workers
         if: steps.check.outputs.needed == 'true'
