@@ -82,15 +82,22 @@ jobs:
           const allowed = ['/api/', '/share/', '/download/'];
           const dir = 'src/restful';
           const bad = [];
-          for (const f of fs.readdirSync(dir)) {
-            if (!f.endsWith('.js')) continue;
-            const t = fs.readFileSync(path.join(dir, f), 'utf8');
+          const files = [];
+          (function walk(d) {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+              const p = path.join(d, e.name);
+              if (e.isDirectory()) walk(p);
+              else if (e.name.endsWith('.js')) files.push(p);
+            }
+          })(dir);
+          for (const file of files) {
+            const t = fs.readFileSync(file, 'utf8');
             const re = /(?:^|[^\w.])\$?app\.(?:get|post|put|delete|patch|options|head|all|route)\(\s*['"`]([^'"`]+)['"`]/g;
             let m;
             while ((m = re.exec(t))) {
               const p = m[1];
               if (p === '/') continue;
-              if (!allowed.some((a) => p.startsWith(a) || p === a.slice(0, -1))) bad.push(`${f}: ${p}`);
+              if (!allowed.some((a) => p.startsWith(a) || p === a.slice(0, -1))) bad.push(`${path.relative(dir, file)}: ${p}`);
             }
           }
           if (bad.length) {
@@ -215,9 +222,6 @@ jobs:
           fi
           if ! grep -q 'registerType: "autoUpdate"' vite.config.ts; then
             echo "::error::frontend patch failed: registerType not changed"; exit 1
-          fi
-          if ! grep -q 'workbox' vite.config.ts; then
-            echo "::error::workbox config not found in vite.config.ts (PWA options may have been relocated)"; exit 1
           fi
           npx vite build
           # 3b) 护栏 b：构建产物的 SW 必须已把导航 denylist 设为“命中一切”
