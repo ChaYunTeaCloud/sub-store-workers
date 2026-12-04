@@ -312,15 +312,19 @@ async function callSandboxFunction(context, runtime, fnHandle, callArgs, timeout
             throw new Error('Script pending jobs failed: ' + jobsErrMsg);
         }
         var timeoutId;
-        var resolvedResult = await Promise.race([
-            resolvedPromise,
-            new Promise(function (_, reject) {
-                timeoutId = setTimeout(function () {
-                    reject(new Error('Script timed out while awaiting result'));
-                }, timeoutMs);
-            }),
-        ]);
-        clearTimeout(timeoutId);
+        var resolvedResult;
+        try {
+            resolvedResult = await Promise.race([
+                resolvedPromise,
+                new Promise(function (_, reject) {
+                    timeoutId = setTimeout(function () {
+                        reject(new Error('Script timed out while awaiting result'));
+                    }, timeoutMs);
+                }),
+            ]);
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+        }
         if (resolvedResult.error) {
             var asyncErrMsg = getErrorMessage(context, resolvedResult.error);
             resolvedResult.error.dispose();

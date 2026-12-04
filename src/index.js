@@ -137,8 +137,21 @@ export default {
             const backendPath = normalizeBackendPath(
                 env.SUB_STORE_FRONTEND_BACKEND_PATH,
             );
-            const isPublicPath = /^\/(?:api\/download|api\/preview|api\/sub\/flow)(?:\/|$)/.test(pathname);
-            const isManagementApi = !isPublicPath && pathname.startsWith('/api/');
+            // 解码后的路径：鉴权与"公共路径"判定都用它，避免 /%61pi、%2F 等编码绕过前缀鉴权
+            // （express 垫片在路由时也会 decode，二者必须一致）
+            let decodedPathname;
+            try {
+                decodedPathname = decodeURIComponent(pathname);
+            } catch (e) {
+                decodedPathname = pathname;
+            }
+            const isManagementPath = (p) =>
+                p === '/api' || p.startsWith('/api/');
+            const isPublicPath = /^\/(?:api\/download|api\/preview|api\/sub\/flow)(?:\/|$)/.test(
+                decodedPathname,
+            );
+            const isManagementApi =
+                !isPublicPath && isManagementPath(decodedPathname);
             const isAuthDisabledManagementApi = !backendPath && isManagementApi;
             if (isAuthDisabledManagementApi) {
                 console.warn(`[Security] SUB_STORE_FRONTEND_BACKEND_PATH is not configured; management API is publicly accessible: ${pathname}`);
@@ -178,11 +191,8 @@ export default {
                         newUrl.searchParams.set('share', 'true');
                     }
                     request = new Request(newUrl.toString(), request);
-                } else if (
-                    !isPublicPath &&
-                    (pathname === '/api' || pathname.startsWith('/api/'))
-                ) {
-                    // 直接访问 /api（含无尾斜杠）没带前缀，拒绝
+                } else if (!isPublicPath && isManagementPath(decodedPathname)) {
+                    // 直接访问 /api（含无尾斜杠 / 编码变体）没带前缀，拒绝
                     return jsonFailure(401, 'Unauthorized');
                 }
             }

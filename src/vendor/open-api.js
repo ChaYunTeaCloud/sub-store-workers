@@ -108,17 +108,25 @@ export class OpenAPI {
     // 回写缓存到 KV
     async persistCache() {
         if (!this._kvBinding) return;
-        // KV 单值上限 25MB，留余量；超限拒绝写入（避免 put 必然失败还标"已持久化"）
+        // KV 单值上限 25MB，留余量；按 **UTF-8 字节**估算（仅大值才真编码，避免常规路径多一次分配）
         const MAX_VALUE_BYTES = 24 * 1024 * 1024;
+        const approxBytes = (s) => {
+            if (s.length < 8 * 1024 * 1024) return s.length;
+            try {
+                return new TextEncoder().encode(s).length;
+            } catch (e) {
+                return s.length * 3;
+            }
+        };
 
         if (this._dirty) {
             const current = JSON.stringify(this.cache, null, 2);
             if (current === this._cacheSnapshot) {
                 // 内容未变：无需写，视为已持久化
                 this._dirty = false;
-            } else if (current.length > MAX_VALUE_BYTES) {
+            } else if (approxBytes(current) > MAX_VALUE_BYTES) {
                 this.error(
-                    `Refusing to persist cache: value too large (${current.length} bytes)`,
+                    `Refusing to persist cache: value too large (${current.length} chars)`,
                 );
                 // 保留 dirty：内容若缩小，下个请求会再尝试
             } else {
@@ -140,9 +148,9 @@ export class OpenAPI {
             const current = JSON.stringify(this.root, null, 2);
             if (current === this._rootSnapshot) {
                 this._rootDirty = false;
-            } else if (current.length > MAX_VALUE_BYTES) {
+            } else if (approxBytes(current) > MAX_VALUE_BYTES) {
                 this.error(
-                    `Refusing to persist root: value too large (${current.length} bytes)`,
+                    `Refusing to persist root: value too large (${current.length} chars)`,
                 );
             } else {
                 try {
