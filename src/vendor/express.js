@@ -1,6 +1,7 @@
 /** Sub-Store Workers Express 适配层 */
 
 import { ENV } from './open-api';
+import { recallShareToken } from '@/utils/share-request';
 
 export default function express({ substore: $ }) {
     const DEFAULT_HEADERS = {
@@ -64,7 +65,25 @@ export default function express({ substore: $ }) {
 
         const url = new URL(request.url);
         const method = request.method.toUpperCase();
-        const path = decodeURIComponent(url.pathname);
+        // 畸形百分号编码（如 /download/%）会让 decodeURIComponent 抛错 → 返回 400（而非 500）
+        let path;
+        try {
+            path = decodeURIComponent(url.pathname);
+        } catch (e) {
+            return new Response(
+                JSON.stringify({
+                    status: 'failed',
+                    message: 'Bad Request: malformed path encoding',
+                }),
+                {
+                    status: 400,
+                    headers: {
+                        ...DEFAULT_HEADERS,
+                        'Content-Type': 'application/json;charset=UTF-8',
+                    },
+                },
+            );
+        }
         const query = {};
         url.searchParams.forEach((value, key) => {
             query[key] = value;
@@ -107,6 +126,12 @@ export default function express({ substore: $ }) {
             _parsedUrl: { pathname: path },
         };
 
+        // 回填"网关已消费的分享 token" → 供上游 consumeShareTokenForRequest 去重（避免重复消费/配额减半）
+        const rememberedShareToken = recallShareToken(request);
+        if (rememberedShareToken) {
+            req.subStoreShareToken = rememberedShareToken;
+        }
+
         // 构建 res 对象
         let responded = false;
         let responseResolve;
@@ -141,13 +166,37 @@ export default function express({ substore: $ }) {
             },
             send(body = '') {
                 if (responded) return;
-                responded = true;
-                responseResolve(
-                    new Response(body, {
+                // 先构造 Response：非法头值/状态码会让 Response 构造抛错。
+                // 必须"成功后才置 responded"，否则 catch 里的 res.status(500).json() 会被
+                // `if (responded) return;` 吞掉 → responsePromise 永不 resolve → 请求挂起。
+                try {
+                    const response = new Response(body, {
                         status: resStatusCode,
                         headers: resHeaders,
-                    }),
-                );
+                    });
+                    responded = true;
+                    responseResolve(response);
+                } catch (e) {
+                    console.error(
+                        `[express] failed to build response: ${e.message || e}`,
+                    );
+                    responded = true;
+                    responseResolve(
+                        new Response(
+                            JSON.stringify({
+                                status: 'failed',
+                                message: 'Internal Server Error',
+                            }),
+                            {
+                                status: 500,
+                                headers: {
+                                    ...DEFAULT_HEADERS,
+                                    'Content-Type': 'application/json;charset=UTF-8',
+                                },
+                            },
+                        ),
+                    );
+                }
             },
             end() {
                 this.send('');
@@ -188,12 +237,13 @@ export default function express({ substore: $ }) {
         try {
             await runMiddlewares(0);
         } catch (e) {
+            console.error(`[express] middleware chain error: ${e.message || e}`);
             if (!responded) {
                 responseResolve(
                     new Response(
                         JSON.stringify({
                             status: 'failed',
-                            message: `Internal Server Error: ${e.message || e}`,
+                            message: 'Internal Server Error',
                         }),
                         {
                             status: 500,
@@ -264,9 +314,10 @@ export default function express({ substore: $ }) {
                     cb(req, res, () => {});
                 }
             } catch (err) {
+                console.error(`[express] route handler error: ${err.message || err}`);
                 res.status(500).json({
                     status: 'failed',
-                    message: `Internal Server Error: ${err.message || err}`,
+                    message: 'Internal Server Error',
                 });
             }
         }
@@ -286,6 +337,10 @@ function patternMatched(pattern, path) {
         if (pattern.indexOf(':') === -1) {
             const spath = path.split('/');
             const spattern = pattern.split('/');
+            // 静态 pattern 要求段数**完全相等**（否则 /api/storage/extra 会误配 /api/storage）
+            if (spath.length !== spattern.length) {
+                return false;
+            }
             for (let i = 0; i < spattern.length; i++) {
                 if (spath[i] !== spattern[i]) {
                     return false;
