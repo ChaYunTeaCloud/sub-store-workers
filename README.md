@@ -131,6 +131,24 @@ npm run deploy:pages
 
 > 页面路径由静态资源提供，需在 `wrangler.toml` 里含 `[assets] binding = "ASSETS"`（模板已内置），且本地部署需先构建出 `frontend-dist`。
 
+> **手动部署补充**：页面路径由静态资源提供，需先构建前端到 `frontend-dist/`，并从模板生成配置。
+>
+> 生成配置（并填好 KV id）：
+> ```bash
+> cp wrangler.toml.example wrangler.toml
+> ```
+> 构建自托管前端：
+> ```bash
+> git clone --depth 1 https://github.com/sub-store-org/Sub-Store-Front-End.git
+> cd Sub-Store-Front-End
+> pnpm install --no-frozen-lockfile
+> # 去掉 SW 导航兜底（与 CI 里的补丁一致）
+> sed -i -E 's#^[[:space:]]*navigateFallback:[[:space:]]*"/index.html",[[:space:]]*$##' vite.config.ts
+> npx vite build
+> cp -r dist ../sub-store-workers/frontend-dist
+> ```
+> 之后 `npm run deploy` 即可（`[assets] directory = "./frontend-dist"` 指向该目录）。
+
 > **强烈建议部署后立即设置鉴权密码**，否则任何人都能管理你的 Sub-Store 数据：
 >
 > ```bash
