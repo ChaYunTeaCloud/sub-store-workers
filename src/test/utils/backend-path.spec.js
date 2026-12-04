@@ -94,7 +94,7 @@ describe('backend path', function () {
         it('treats page and asset paths as non-backend', function () {
             expect(isBackendPath('/')).to.equal(false);
             expect(isBackendPath('/subs')).to.equal(false);
-            expect(isBackendPath('/uRXSy9-5GHsLD3SpBnLX')).to.equal(false);
+            expect(isBackendPath('/opaque-backend-path')).to.equal(false);
             expect(isBackendPath('/index.js')).to.equal(false);
             expect(isBackendPath('/assets/main-abc12345.js')).to.equal(false);
             expect(isBackendPath('/api')).to.equal(false); // 无尾斜杠不算（前缀为 /api/）
