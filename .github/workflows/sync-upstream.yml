@@ -247,6 +247,10 @@ jobs:
           rm -rf ../sub-store-workers/frontend-dist
           cp -r dist ../sub-store-workers/frontend-dist
           echo "frontend files: $(find ../sub-store-workers/frontend-dist -type f | wc -l)"
+          # 结构护栏：run_worker_first 负向模式依赖 chunks/（主包目录）；上游若改布局则失败提醒更新
+          if [ ! -d "../sub-store-workers/frontend-dist/chunks" ]; then
+            echo "::error::frontend-dist/chunks missing — update run_worker_first negations to match the new frontend layout"; exit 1
+          fi
 
       - name: Generate wrangler.toml
         if: steps.check.outputs.needed == 'true'
@@ -266,7 +270,7 @@ jobs:
           directory = "./frontend-dist"
           binding = "ASSETS"
           not_found_handling = "single-page-application"
-          run_worker_first = ["/*", "!/assets/*"]
+          run_worker_first = ["/*", "!/chunks/*", "!/images/*", "!/fonts/*", "!/css/*"]
 
           [triggers]
           crons = ["55 15 * * *"]
@@ -280,9 +284,9 @@ jobs:
           sed -i "s/__KV_ID__/${{ secrets.KV_NAMESPACE_ID }}/" wrangler.toml
           echo "Generated wrangler.toml:"
           cat wrangler.toml
-          # 护栏：/assets/* 必须由静态资源直出（负向模式），避免每个资源请求都调用 Worker
-          grep -qF 'run_worker_first = ["/*", "!/assets/*"]' wrangler.toml || {
-            echo "::error::run_worker_first must bypass /assets/* (expected [\"/*\", \"!/assets/*\"])"; exit 1;
+          # 护栏：前端静态目录（chunks/images/fonts/css）必须由静态资源直出（负向模式），避免每个资源请求都调用 Worker
+          grep -qF 'run_worker_first = ["/*", "!/chunks/*", "!/images/*", "!/fonts/*", "!/css/*"]' wrangler.toml || {
+            echo "::error::run_worker_first must bypass frontend static dirs (chunks/images/fonts/css)"; exit 1;
           }
 
       - name: Deploy Workers

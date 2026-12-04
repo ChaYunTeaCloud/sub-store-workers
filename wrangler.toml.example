@@ -14,7 +14,9 @@ id = "你的KV命名空间ID"
 directory = "./frontend-dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/*", "!/assets/*"]
+# 静态资源旁路：Sub-Store 前端产物目录为 chunks/ images/ fonts/ css/（见前端 vite.config.ts），
+# 这些由静态资源直出、不调用 Worker；注意不要和前面的页面注入/入口路由混淆。
+run_worker_first = ["/*", "!/chunks/*", "!/images/*", "!/fonts/*", "!/css/*"]
 
 # 定时同步（每天 23:55 执行）
 [triggers]
