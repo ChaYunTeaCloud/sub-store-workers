@@ -216,11 +216,14 @@ jobs:
           # 4) 默认后端指向当前域：清空 VITE_API_URL，并把回退值从第三方 sub.store 改为同源
           sed -i "s#^VITE_API_URL[[:space:]]*=.*#VITE_API_URL = ''#" .env.production
           sed -i "s#import.meta.env.VITE_API_URL || 'https://sub.store'#import.meta.env.VITE_API_URL || window.location.origin#" src/hooks/useHostAPI.ts
+          # 兜底：若上游改用双引号，一并替换（否则护栏会失败）
+          sed -i "s#import.meta.env.VITE_API_URL || \"https://sub.store\"#import.meta.env.VITE_API_URL || window.location.origin#" src/hooks/useHostAPI.ts
           # 4) 护栏：默认后端不得再指向第三方
           if grep -q 'sub.store' .env.production; then
             echo "::error::frontend default backend still points to sub.store (.env.production)"; exit 1
           fi
-          if grep -q "'https://sub.store'" src/hooks/useHostAPI.ts; then
+          # 整文件匹配（不限定引号形式）：引号风格变化或行内位置改变都会被捕获
+          if grep -q 'sub.store' src/hooks/useHostAPI.ts; then
             echo "::error::frontend default backend still points to sub.store (useHostAPI.ts)"; exit 1
           fi
           # 3) 护栏 a：配置必须生效
