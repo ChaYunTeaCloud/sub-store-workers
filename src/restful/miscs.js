@@ -89,15 +89,13 @@ export default function register($app) {
             }
         });
 
-    // Redirect to vercel webpage
+    // 未知路径兜底：一律 404（页面路径已在 src/index.js 放行到静态资源，正常到不了这里）
     $app.get('/', async (req, res) => {
-        res.set('location', 'https://sub-store.vercel.app/')
-            .status(302)
-            .end();
+        res.status(404).json({ status: 'failed', message: 'Not Found' });
     });
 
     $app.all('/', (_, res) => {
-        res.send('Hello from sub-store, made with ❤️ by Peng-YM');
+        res.status(404).json({ status: 'failed', message: 'Not Found' });
     });
 }
 
