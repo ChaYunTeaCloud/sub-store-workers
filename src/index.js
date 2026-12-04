@@ -170,7 +170,14 @@ export default {
             // 非后端路径（页面/静态资源）→ 交给静态资源：命中文件返回文件，未命中返回 index.html（SPA 回退）。
             // 避免走后面对 express 的兜底（它会 302 到官方前端）。见 _analysis/specs/2026-12-04-spa-routing-and-sw-design.md
             if (!isBackendPath(pathname)) {
-                return env.ASSETS.fetch(request);
+                if (env.ASSETS) {
+                    return env.ASSETS.fetch(request);
+                }
+                // 本地/手动部署若未配 [assets] binding（见 wrangler.toml.example），
+                // 不再抛 TypeError 造成整站 500；退化为继续走下面的路由（最终 JSON 404）。
+                console.warn(
+                    '[Security] ASSETS binding missing; page path not served, falling through',
+                );
             }
 
             // 注入环境变量

@@ -129,6 +129,8 @@ npm run deploy
 npm run deploy:pages
 ```
 
+> 页面路径由静态资源提供，需在 `wrangler.toml` 里含 `[assets] binding = "ASSETS"`（模板已内置），且本地部署需先构建出 `frontend-dist`。
+
 > **强烈建议部署后立即设置鉴权密码**，否则任何人都能管理你的 Sub-Store 数据：
 >
 > ```bash

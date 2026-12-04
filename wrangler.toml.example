@@ -9,6 +9,13 @@ compatibility_flags = ["nodejs_compat"]
 binding = "SUB_STORE_DATA"
 id = "你的KV命名空间ID"
 
+# 静态资源（前端 SPA）。需要先构建出 frontend-dist 目录（见 README）。
+[assets]
+directory = "./frontend-dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/*"]
+
 # 定时同步（每天 23:55 执行）
 [triggers]
 crons = ["55 15 * * *"]
