@@ -12,6 +12,11 @@ import { insertByPosition } from '@/utils/database';
 import { getCreateItemPosition } from '@/utils/create-item-position';
 import { archiveShare } from '@/utils/archive';
 import { normalizeAgePublicKeyConfig } from '@/utils/age';
+import { safeEqual } from '@/utils/safe-equal';
+import {
+    resolveShareExpirationUnit,
+    isExpired,
+} from '@/utils/share-expiration';
 import ms from 'ms';
 import { customAlphabet, urlAlphabet } from 'nanoid';
 
@@ -273,16 +278,15 @@ function createTokenItem(payload, options = {}) {
             // 长期有效：不加过期时间（mode 置空 => 走无过期分支）
             options = { ...options, mode: undefined, expiresIn: undefined };
         } else {
-            const _per = {
-                day: 24 * 60 * 60 * 1000,
-                month: 30 * 24 * 60 * 60 * 1000,
-                season: 90 * 24 * 60 * 60 * 1000,
-                year: 365 * 24 * 60 * 60 * 1000,
-            }[_unit];
-            const _v = Number(options?.expiresValue);
-            if (_per && Number.isFinite(_v) && _v > 0) {
-                options = { ...options, expiresIn: String(_v * _per) };
+            // 未知单位 / 非法数值 => 抛错（**绝不**回落成 lifetime，避免静默"永不过期"）
+            const resolved = resolveShareExpirationUnit(
+                options.expiresUnit,
+                options.expiresValue,
+            );
+            if (resolved.kind === 'error') {
+                throw new RequestInvalidError(resolved.code, resolved.message);
             }
+            options = { ...options, expiresIn: String(resolved.ms) };
         }
     }
     // ---- /Workers 补丁 ----
@@ -377,7 +381,7 @@ function deleteTokenItem(token, type, name) {
 
 function matchesShareToken(item, { token, type, name, pathname }) {
     return (
-        item.token === token &&
+        safeEqual(item.token, token) &&
         (type ? item.type === type : true) &&
         (name ? item.name === name : true) &&
         (pathname
@@ -388,7 +392,7 @@ function matchesShareToken(item, { token, type, name, pathname }) {
 }
 
 function isShareTokenUsable(item) {
-    if (item.exp != null && item.exp <= Date.now()) {
+    if (isExpired(item.exp)) {
         return false;
     }
 
