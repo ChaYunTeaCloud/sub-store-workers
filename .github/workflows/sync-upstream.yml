@@ -71,6 +71,35 @@ jobs:
             echo "Update needed"
           fi
 
+      - name: Guard backend route prefixes
+        if: steps.check.outputs.needed == 'true'
+        working-directory: Sub-Store/backend
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          // 必须与 sub-store-workers/src/utils/backend-path.js 的 BACKEND_PREFIXES 保持一致
+          const allowed = ['/api/', '/share/', '/download/'];
+          const dir = 'src/restful';
+          const bad = [];
+          for (const f of fs.readdirSync(dir)) {
+            if (!f.endsWith('.js')) continue;
+            const t = fs.readFileSync(path.join(dir, f), 'utf8');
+            const re = /(?:^|[^\w.])\$?app\.(?:get|post|put|delete|patch|all|route)\(\s*['"`]([^'"`]+)['"`]/g;
+            let m;
+            while ((m = re.exec(t))) {
+              const p = m[1];
+              if (p === '/') continue;
+              if (!allowed.some((a) => p.startsWith(a) || p === a.slice(0, -1))) bad.push(`${f}: ${p}`);
+            }
+          }
+          if (bad.length) {
+            console.error('::error::non-backend route prefix found (update BACKEND_PREFIXES and this guard):\n' + bad.join('\n'));
+            process.exit(1);
+          }
+          console.log('backend route prefixes OK');
+          NODE
+
       - name: Setup Node
         if: steps.check.outputs.needed == 'true'
         uses: actions/setup-node@v4
