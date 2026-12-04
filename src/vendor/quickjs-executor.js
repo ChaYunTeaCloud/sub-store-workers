@@ -39,6 +39,9 @@ if (typeof globalThis.__quickjsContext === 'undefined') {
     globalThis.__quickjsContext = null;
 }
 
+/** 单个用户脚本的默认墙钟/CPU 预算（毫秒）。可由 executeInSandbox 的 options.timeoutMs 覆盖。 */
+var DEFAULT_SCRIPT_TIMEOUT_MS = 5000;
+
 /**
  * 从 QuickJS 错误 handle 中提取可读的错误消息
  *
@@ -96,13 +99,28 @@ async function initQuickJS() {
     const runtime = QuickJS.newRuntime();
     runtime.setMemoryLimit(32 * 1024 * 1024);   // 32MB 内存限制（Workers 堆 128MB，预留充足空间给复杂脚本）
     runtime.setMaxStackSize(2 * 1024 * 1024);    // 2MB 栈限制
-    // 中断检查：防止死循环，每 100000 次中断回调检查一次
-    var __interruptCounter = 0;
+    // 中断检查：防止死循环 / 超时。
+    // 计数与截止时间放在**共享的可变状态**上，并在每次执行前重置 ——
+    // 避免"预算跨请求结转"（前一个脚本用掉步数，下一个提前被中断）。
+    if (
+        !globalThis.__quickjsInterruptState ||
+        typeof globalThis.__quickjsInterruptState !== 'object'
+    ) {
+        globalThis.__quickjsInterruptState = {
+            ticks: 0,
+            limit: 100000,
+            deadline: 0,
+        };
+    }
     runtime.setInterruptHandler(function () {
-        __interruptCounter++;
-        if (__interruptCounter >= 100000) {
-            __interruptCounter = 0;
-            return true;
+        var st = globalThis.__quickjsInterruptState;
+        if (st.deadline && Date.now() >= st.deadline) {
+            return true; // 超时 → 中断
+        }
+        st.ticks++;
+        if (st.ticks >= st.limit) {
+            st.ticks = 0;
+            return true; // 步数过多 → 中断
         }
         return false;
     });
@@ -183,12 +201,23 @@ function injectAPI(context, api) {
  * @param {object} api - 注入到沙箱的 API 对象
  * @returns {{context, fnHandle, runtime, QuickJS}}
  */
-async function executeInSandbox(script, name, api) {
+async function executeInSandbox(script, name, api, options) {
     api = api || {};
+    options = options || {};
+    var timeoutMs = Number.isFinite(options.timeoutMs)
+        ? options.timeoutMs
+        : DEFAULT_SCRIPT_TIMEOUT_MS;
     var result = await newSandboxContext();
     var context = result.context;
     var runtime = result.runtime;
     var QuickJS = result.QuickJS;
+
+    // 每次执行前重置中断预算 / 截止时间（**不跨执行结转**）
+    var interruptState = globalThis.__quickjsInterruptState;
+    if (interruptState) {
+        interruptState.ticks = 0;
+        interruptState.deadline = Date.now() + timeoutMs;
+    }
 
     try {
         injectAPI(context, api);
@@ -220,7 +249,7 @@ async function executeInSandbox(script, name, api) {
             );
         }
 
-        return { context: context, runtime: runtime, fnHandle: fnHandle, QuickJS: QuickJS };
+        return { context: context, runtime: runtime, fnHandle: fnHandle, QuickJS: QuickJS, timeoutMs: timeoutMs };
     } catch (e) {
         context.dispose();
         throw e;
@@ -255,7 +284,8 @@ function cleanup() {
  * @param {Array} callArgs - QuickJS 值参数数组
  * @returns {*} 宿主环境结果
  */
-async function callSandboxFunction(context, runtime, fnHandle, callArgs) {
+async function callSandboxFunction(context, runtime, fnHandle, callArgs, timeoutMs) {
+    timeoutMs = Number.isFinite(timeoutMs) ? timeoutMs : DEFAULT_SCRIPT_TIMEOUT_MS;
     var callResult = context.callFunction(fnHandle, context.null, callArgs);
 
     // 释放输入参数
@@ -275,8 +305,22 @@ async function callSandboxFunction(context, runtime, fnHandle, callArgs) {
     var finalValue = callResult.value;
     if (context.typeof(finalValue) === 'object') {
         var resolvedPromise = context.resolvePromise(finalValue);
-        runtime.executePendingJobs();
-        var resolvedResult = await resolvedPromise;
+        var jobsResult = runtime.executePendingJobs();
+        if (jobsResult && typeof jobsResult === 'object' && jobsResult.error) {
+            var jobsErrMsg = getErrorMessage(context, jobsResult.error);
+            jobsResult.error.dispose();
+            throw new Error('Script pending jobs failed: ' + jobsErrMsg);
+        }
+        var timeoutId;
+        var resolvedResult = await Promise.race([
+            resolvedPromise,
+            new Promise(function (_, reject) {
+                timeoutId = setTimeout(function () {
+                    reject(new Error('Script timed out while awaiting result'));
+                }, timeoutMs);
+            }),
+        ]);
+        clearTimeout(timeoutId);
         if (resolvedResult.error) {
             var asyncErrMsg = getErrorMessage(context, resolvedResult.error);
             resolvedResult.error.dispose();
@@ -408,7 +452,7 @@ function createScriptFunction(script, name, $arguments, $options) {
 
             try {
                 var _callArgs = serializeArgs(_ctx, args);
-                var _result = await callSandboxFunction(_ctx, _rt, _fn, _callArgs);
+                var _result = await callSandboxFunction(_ctx, _rt, _fn, _callArgs, sandbox.timeoutMs);
                 return _result;
             } finally {
                 try { _fn.dispose(); } catch (e) { /* ignore */ }
@@ -558,7 +602,7 @@ async function executeNodeFunc(script, name, api, proxies, targetPlatform, conte
 
     try {
         var callArgs = serializeArgs(_ctx, [proxies, targetPlatform, context]);
-        var result = await callSandboxFunction(_ctx, _rt, _fn, callArgs);
+        var result = await callSandboxFunction(_ctx, _rt, _fn, callArgs, sandbox.timeoutMs);
         return result;
     } finally {
         try { _fn.dispose(); } catch (e) { /* ignore */ }
@@ -631,7 +675,7 @@ async function executeContentScript(script, api, input, targetPlatform, context)
                     }
                 }
                 var callArgs = serializeArgs(_ctx, [config]);
-                var mainResult = await callSandboxFunction(_ctx, _rt, _fn, callArgs);
+                var mainResult = await callSandboxFunction(_ctx, _rt, _fn, callArgs, sandbox.timeoutMs);
                 $content = YAML.safeDump(mainResult);
                 return {
                     $content: $content,
@@ -659,7 +703,7 @@ async function executeContentScript(script, api, input, targetPlatform, context)
     var _fn2 = sandbox2.fnHandle;
     try {
         var callArgs2 = serializeArgs(_ctx2, [input, targetPlatform, context]);
-        var result = await callSandboxFunction(_ctx2, _rt2, _fn2, callArgs2);
+        var result = await callSandboxFunction(_ctx2, _rt2, _fn2, callArgs2, sandbox2.timeoutMs);
         if (result && typeof result === 'object') {
             if (result.$file === undefined) result.$file = $file;
             if (result.$options === undefined) result.$options = $options;
