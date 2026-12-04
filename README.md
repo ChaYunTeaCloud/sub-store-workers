@@ -142,8 +142,10 @@ npm run deploy:pages
 > git clone --depth 1 https://github.com/sub-store-org/Sub-Store-Front-End.git
 > cd Sub-Store-Front-End
 > pnpm install --no-frozen-lockfile
-> # 去掉 SW 导航兜底（与 CI 里的补丁一致）
-> sed -i -E 's#^[[:space:]]*navigateFallback:[[:space:]]*"/index.html",[[:space:]]*$##' vite.config.ts
+> # 与 CI 完全一致：denylist 命中一切 + 不预缓存 HTML（去掉 NavigationRoute）
+> sed -i 's#registerType: "prompt"#registerType: "autoUpdate"#' vite.config.ts
+> sed -i -E 's#^([[:space:]]*)navigateFallbackDenylist:.*$#\1navigateFallbackDenylist: [/.*/],#' vite.config.ts
+> sed -i -E "s#^([[:space:]]*workbox:[[:space:]]*\{)[[:space:]]*\$#\1\n          globIgnores: ['**/*.html'],#" vite.config.ts
 > npx vite build
 > cp -r dist ../sub-store-workers/frontend-dist
 > ```
@@ -204,6 +206,8 @@ https://sub-store.your.pages.dev/aBc123XyZ
 ### 6. API 鉴权（强烈建议 / 已在第 4 步完成可跳过）
 
 > 默认 API 无密码保护。**不设密码任何人都能管理你的订阅**。第 4 步执行 `npm run rotate-secret` 已经设过的话，可以跳过本节。
+
+> ⚠️ 本方案把"密码路径"当入口，页面会按需把后端地址注入到 HTML；因此**必须让整个域在 Cloudflare Access 之后**（并给 `/share` 建一个"绕过·所有人"的更具体应用），否则拿到页面的人会读到你的密码路径。
 
 > 推荐使用 **Worker / Pages Secret**（加密存储）。**不要**写到 `wrangler.toml [vars]` 里——那里是明文，会随 commit 泄漏，并且 `wrangler deploy` 会用它覆盖同名 Secret，与下面的流程冲突。
 
