@@ -311,16 +311,24 @@ const nodeStubPlugin = {
         build.onLoad({ filter: /.*/, namespace: 'node-stub' }, (args) => {
             return {
                 contents: `
-                    module.exports = new Proxy({}, {
+                    const _ns = { __esModule: false };
+                    const _stub = new Proxy(_ns, {
                         get(target, prop) {
+                            // 符号属性（Symbol.iterator/toPrimitive/...）一律 undefined，避免误触发
+                            if (typeof prop === 'symbol') return undefined;
                             if (prop === '__esModule') return false;
                             if (prop === 'default') return target;
+                            // 'then' 必须 undefined：否则任何 stub 模块都会变成 thenable，\`await require('fs')\` 会挂起
+                            if (prop === 'then') return undefined;
+                            // 命名空间（如 fs.promises）返回**再一层 stub**，而不是函数
+                            if (prop === 'promises' || prop === 'constants') return _stub;
                             return function() {
-                                console.warn('[Workers stub] ${args.path}.' + prop + ' is not available in Workers');
+                                console.warn('[Workers stub] ${args.path}.' + String(prop) + ' is not available in Workers');
                                 return {};
                             };
                         }
                     });
+                    module.exports = _stub;
                 `,
                 loader: 'js',
             };
@@ -357,6 +365,32 @@ const nodeStubPlugin = {
         // Workers 包体积限制
         logLevel: 'info',
     });
+
+    // ---- 构建断言（M6）：eval-rewrite 必须生效，且产物不得残留 eval()/new Function() ----
+    const bundlePath = path.join(__dirname, 'dist', 'worker.js');
+    const bundle = fs.readFileSync(bundlePath, 'utf8');
+
+    // M6-a：确认 createDynamicFunction 重写**确实生效**（上游改文件/签名会缺失该标记）
+    if (!bundle.includes('Script Operator is disabled')) {
+        console.error(
+            '::error::eval-rewrite did not apply: marker "Script Operator is disabled" missing from bundle ' +
+                '(upstream processors/index.js changed?) — update the eval-rewrite plugin and this marker.',
+        );
+        process.exit(1);
+    }
+
+    // M6-b：产物不得残留 eval() / new Function()（Workers 运行时禁止）
+    const remnants = [];
+    if (/(?<![\w.])eval\s*\(/.test(bundle)) remnants.push('eval(');
+    if (/new\s+Function\s*\(/.test(bundle)) remnants.push('new Function(');
+    if (remnants.length > 0) {
+        console.error(
+            `::error::bundle still contains ${remnants.join(', ')} — Workers forbids runtime eval/new Function; ` +
+                'eval-rewrite is ineffective (upstream formatting changed?).',
+        );
+        process.exit(1);
+    }
+    console.log('eval-rewrite assertion OK (no eval()/new Function() remnants in bundle)');
 
     const stats = fs.statSync(path.join(__dirname, 'dist', 'worker.js'));
     console.log(`\nOutput: dist/worker.js (${(stats.size / 1024).toFixed(1)} KB)`);
