@@ -85,7 +85,7 @@ jobs:
           for (const f of fs.readdirSync(dir)) {
             if (!f.endsWith('.js')) continue;
             const t = fs.readFileSync(path.join(dir, f), 'utf8');
-            const re = /(?:^|[^\w.])\$?app\.(?:get|post|put|delete|patch|all|route)\(\s*['"`]([^'"`]+)['"`]/g;
+            const re = /(?:^|[^\w.])\$?app\.(?:get|post|put|delete|patch|options|head|all|route)\(\s*['"`]([^'"`]+)['"`]/g;
             let m;
             while ((m = re.exec(t))) {
               const p = m[1];
@@ -319,7 +319,7 @@ jobs:
             sleep 10
             CODE=$(curl -s -o /dev/null -w "%{http_code}" "$URL/")
             echo "Attempt $i: HTTP $CODE"
-            if [ "$CODE" = "200" ] || [ "$CODE" = "302" ] || [ "$CODE" = "404" ]; then
+            if [ "$CODE" = "200" ] || [ "$CODE" = "302" ]; then
               echo "Worker is alive"
               exit 0
             fi
