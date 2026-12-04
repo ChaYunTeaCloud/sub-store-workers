@@ -180,6 +180,10 @@ jobs:
           if ! grep -q 'registerType: "autoUpdate"' vite.config.ts; then
             echo "::error::frontend patch failed: registerType not changed"; exit 1
           fi
+          # 3b) 护栏：workbox 配置必须仍在 vite.config.ts（防上游把 PWA 配置挪走导致上面 sed 静默失效）
+          if ! grep -q 'workbox' vite.config.ts; then
+            echo "::error::workbox config not found in vite.config.ts (PWA options may have been relocated)"; exit 1
+          fi
           npx vite build
           rm -rf ../sub-store-workers/frontend-dist
           cp -r dist ../sub-store-workers/frontend-dist
