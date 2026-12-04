@@ -74,6 +74,8 @@ esbuild.js                    ← 构建脚本，通过插件桥接两者
 >
 > - **有自定义域名**：只用 Workers 即可
 > - **无自定义域名**：Pages 对外提供 API，Workers 在后台跑 Cron。
+>
+> ⚠️ **Pages 只提供 API + Cron，不托管前端**。"同源前端 + 干净的 `/<密码>` 入口"（Worker 自托管前端）**只能用 Workers + 自定义域**；Pages 端没有静态资源绑定，页面路径会退化为 JSON 404（这是预期，不是故障）。
 
 ### 1. 克隆仓库
 
@@ -129,7 +131,7 @@ npm run deploy
 npm run deploy:pages
 ```
 
-> 页面路径由静态资源提供，需在 `wrangler.toml` 里含 `[assets] binding = "ASSETS"`（模板已内置），且本地部署需先构建出 `frontend-dist`。
+> 页面路径由静态资源提供，需在 `wrangler.toml` 里含 `[assets] binding = "ASSETS"`（模板已内置），且本地部署需先构建出 `frontend-dist`。其中 `run_worker_first = ["/*", "!/assets/*"]`：页面路径先经 Worker、`/assets/*`（Vite 的哈希产物）由静态资源直出，**不调用 Worker**。
 
 > **手动部署补充**：页面路径由静态资源提供，需先构建前端到 `frontend-dist/`，并从模板生成配置。
 >
