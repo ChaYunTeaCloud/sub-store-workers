@@ -42,6 +42,13 @@ import {
 // （上游 2.38.x 起默认已不再是 '*'，见 ../Sub-Store/backend/src/utils/cors.js）
 const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
 
+/** 读取请求 Cookie 中的某个键（供"种子注入"门控用）。 */
+function getCookieValue(request, name) {
+    const header = request.headers.get('Cookie') || '';
+    const match = header.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
 /**
  * 统一构造 `{ status: 'failed', message }` 形态的 JSON 失败响应。
  *
@@ -143,12 +150,16 @@ export default {
                     return jsonFailure(401, 'Unauthorized');
                 }
                 if (pathname === backendPath || pathname === backendPath + '/') {
-                    // 打开 /<密码> → 只跳到根路径（不带任何参数）；后端由下面的“页面注入”在运行时写入前端 localStorage。
-                    // 这样地址栏全程干净、且密码不进 URL/历史。
+                    // 打开 /<密码> → 只跳到根路径（不带任何参数）。
+                    // 同时下发一个 2 分钟有效的 HttpOnly cookie，作为"允许把后端注入页面"的凭据；
+                    // 只有带了它的请求才会被注入 → 未授权主机/匿名请求拿不到密码。
                     return new Response(null, {
                         status: 302,
                         headers: {
                             'Location': new URL('/', request.url).toString(),
+                            'Set-Cookie': `sub_backend_seed=${encodeURIComponent(
+                                backendPath,
+                            )}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=120`,
                             ...CORS_HEADERS,
                         },
                     });
@@ -174,17 +185,30 @@ export default {
                     const contentType = assetResponse.headers.get('content-type') || '';
                     // 仅对 HTML 页面注入；且仅在“本地还没配后端”时生效（尊重用户已有配置）。
                     // 注入内容来自 env（运行时），仓库里没有任何域名/密码字面量。
-                    if (backendPath && contentType.includes('text/html')) {
-                        const seed = `<script>(function(){try{var k='hostAPI';var raw=localStorage.getItem(k);if(raw){var p=JSON.parse(raw);if(p&&p.current&&p.apis&&p.apis.length)return;}var u=location.origin+${JSON.stringify(
+                    const seedCookie = getCookieValue(request, 'sub_backend_seed');
+                    if (
+                        backendPath &&
+                        contentType.includes('text/html') &&
+                        seedCookie === backendPath
+                    ) {
+                        const seed = `<script>(function(){try{var k='hostAPI';var raw=localStorage.getItem(k);var p={};if(raw){try{p=JSON.parse(raw)||{};}catch(e){}}if(p&&p.current&&p.apis&&p.apis.length)return;var u=location.origin+${JSON.stringify(
                             backendPath,
-                        )};var apis=[];try{apis=(JSON.parse(raw||'{}').apis||[]).filter(function(a){return a&&a.url!==u;});}catch(e){}apis.unshift({name:'\u81ea\u6258\u7ba1',url:u});localStorage.setItem(k,JSON.stringify({current:'\u81ea\u6258\u7ba1',apis:apis}));}catch(e){}})();<\/script>`;
-                        return new HTMLRewriter()
+                        ).replace(/</g, '\\u003c')};var apis=[];try{apis=(p.apis||[]).filter(function(a){return a&&a.url!==u;});}catch(e){}apis.unshift({name:'\u81ea\u6258\u7ba1',url:u});localStorage.setItem(k,JSON.stringify({current:'\u81ea\u6258\u7ba1',apis:apis}));}catch(e){}})();<\/script>`;
+                        const transformed = new HTMLRewriter()
                             .on('head', {
                                 element(element) {
                                     element.prepend(seed, { html: true });
                                 },
                             })
                             .transform(assetResponse);
+                        const headers = new Headers(transformed.headers);
+                        headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+                        headers.delete('Content-Length');
+                        return new Response(transformed.body, {
+                            status: transformed.status,
+                            statusText: transformed.statusText,
+                            headers,
+                        });
                     }
                     return assetResponse;
                 }
