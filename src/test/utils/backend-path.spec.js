@@ -5,6 +5,7 @@ import {
     normalizeBackendPath,
     matchesBackendPath,
     stripBackendPath,
+    isBackendPath,
 } from '@/utils/backend-path';
 
 describe('backend path', function () {
@@ -78,6 +79,25 @@ describe('backend path', function () {
                 '/secretFOO/api',
             );
             expect(stripBackendPath('/api/subs', '')).to.equal('/api/subs');
+        });
+    });
+
+    describe('isBackendPath', function () {
+        it('treats the backend prefixes as backend paths', function () {
+            expect(isBackendPath('/api/utils/env')).to.equal(true);
+            expect(isBackendPath('/api/')).to.equal(true);
+            expect(isBackendPath('/share/sub/MySub')).to.equal(true);
+            expect(isBackendPath('/download/MySub')).to.equal(true);
+            expect(isBackendPath('/download/collection/MyCol')).to.equal(true);
+        });
+
+        it('treats page and asset paths as non-backend', function () {
+            expect(isBackendPath('/')).to.equal(false);
+            expect(isBackendPath('/subs')).to.equal(false);
+            expect(isBackendPath('/uRXSy9-5GHsLD3SpBnLX')).to.equal(false);
+            expect(isBackendPath('/index.js')).to.equal(false);
+            expect(isBackendPath('/assets/main-abc12345.js')).to.equal(false);
+            expect(isBackendPath('/api')).to.equal(false); // 无尾斜杠不算（前缀为 /api/）
         });
     });
 });
