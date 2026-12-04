@@ -16,6 +16,7 @@ import { InternalServerError, RequestInvalidError } from '@/restful/errors';
 import Gist from '@/utils/gist';
 import migrate from '@/utils/migration';
 import env from '@/utils/env';
+import { collectExposedEnv } from '@/utils/sanitize-env';
 import { formatDateTime } from '@/utils';
 
 export default function register($app) {
@@ -115,14 +116,9 @@ function getEnv(req, res) {
     // 读取头像，无则使用默认
     const settings = $.read(SETTINGS_KEY) || {};
     const avatarUrl = settings.avatarUrl || DEFAULT_AVATAR;
-    // 暴露 SUB_STORE_* 环境变量，前端依赖 meta.node.env 校验运行环境
-    const workerEnv = globalThis.__workerEnv || {};
-    const exposedEnv = {};
-    for (const key of Object.keys(workerEnv)) {
-        if (/^SUB_STORE_/.test(key) && typeof workerEnv[key] === 'string') {
-            exposedEnv[key] = workerEnv[key];
-        }
-    }
+    // 暴露 SUB_STORE_* 环境变量，前端依赖 meta.node.env 校验运行环境。
+    // ⚠️ 过滤掉秘密（SUB_STORE_FRONTEND_BACKEND_PATH）——绝不回显给客户端。
+    const exposedEnv = collectExposedEnv(globalThis.__workerEnv);
     const meta = {
         ...(env.meta || {}),
         worker: {

@@ -1,5 +1,6 @@
 import { version as substoreVersion } from '../../../Sub-Store/backend/package.json';
 import { ENV } from '@/vendor/open-api';
+import { collectExposedEnv } from '@/utils/sanitize-env';
 
 const {
     isNode,
@@ -43,16 +44,10 @@ const envObj = {
 // 注入 SUB_STORE_* 环境变量到 meta.worker.env，供前端读取自定义名称和图标
 Object.defineProperty(meta, 'worker', {
     get() {
-        const workerEnv = globalThis.__workerEnv || {};
-        const subStoreVars = {};
-        for (const key in workerEnv) {
-            if (typeof workerEnv[key] === 'string' && /^SUB_STORE_/.test(key)) {
-                subStoreVars[key] = workerEnv[key];
-            }
-        }
+        // ⚠️ 过滤掉秘密（SUB_STORE_FRONTEND_BACKEND_PATH）——绝不回显给客户端
         return {
             runtime: 'Cloudflare Workers',
-            env: subStoreVars,
+            env: collectExposedEnv(globalThis.__workerEnv),
         };
     },
     enumerable: true,

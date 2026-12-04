@@ -38,6 +38,7 @@ import {
     isBackendPath,
     isReservedBackendPath,
 } from '@/utils/backend-path';
+import { rememberShareToken } from '@/utils/share-request';
 
 // CORS 响应头。集中在一处，便于后续从 '*' 收紧为白名单时单点修改
 // （上游 2.38.x 起默认已不再是 '*'，见 ../Sub-Store/backend/src/utils/cors.js）
@@ -136,7 +137,7 @@ export default {
             const backendPath = normalizeBackendPath(
                 env.SUB_STORE_FRONTEND_BACKEND_PATH,
             );
-            const isPublicPath = /^\/(api\/download|api\/preview|api\/sub\/flow)/.test(pathname);
+            const isPublicPath = /^\/(?:api\/download|api\/preview|api\/sub\/flow)(?:\/|$)/.test(pathname);
             const isManagementApi = !isPublicPath && pathname.startsWith('/api/');
             const isAuthDisabledManagementApi = !backendPath && isManagementApi;
             if (isAuthDisabledManagementApi) {
@@ -159,6 +160,8 @@ export default {
                             'Set-Cookie': `sub_backend_seed=${encodeURIComponent(
                                 backendPath,
                             )}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=120`,
+                            'Cache-Control': 'no-store, no-cache, must-revalidate',
+                            Vary: 'Cookie',
                             ...CORS_HEADERS,
                         },
                     });
@@ -254,7 +257,12 @@ export default {
                     // 未提供 token，拒绝访问
                     return jsonFailure(403, 'Share token is required');
                 }
-                const decodedPathname = decodeURIComponent(pathname);
+                let decodedPathname;
+                try {
+                    decodedPathname = decodeURIComponent(pathname);
+                } catch (e) {
+                    return jsonFailure(400, 'Bad Request: malformed path encoding');
+                }
                 const shareToken = consumeShareToken({
                     token: tokenValue,
                     pathname: decodedPathname,
@@ -271,6 +279,10 @@ export default {
                     } else {
                         return jsonFailure(404, 'Invalid or expired share token');
                     }
+                } else {
+                    // 记录"已消费的 token" → 供 express 垫片回填到 req.subStoreShareToken，
+                    // 使上游 consumeShareTokenForRequest 去重，避免重复消费（计数分享配额减半）。
+                    rememberShareToken(request, shareToken);
                 }
                 // token 有效，继续正常路由
             }
