@@ -142,14 +142,13 @@ export default {
                     // 直接访问 /api/* 没带前缀，拒绝
                     return jsonFailure(401, 'Unauthorized');
                 }
-                // 打开 /<密码> → 跳到首页，并让前端把「当前域 + 该路径」自动设为后端
-                // （落到 / = 静态资源里的自托管前端，而不是掉进 Worker 的页面兜底）
                 if (pathname === backendPath || pathname === backendPath + '/') {
-                    const magicPath = backendPath.replace(/^\/+/, '');
+                    // 打开 /<密码> → 只跳到根路径（不带任何参数）；后端由下面的“页面注入”在运行时写入前端 localStorage。
+                    // 这样地址栏全程干净、且密码不进 URL/历史。
                     return new Response(null, {
                         status: 302,
                         headers: {
-                            'Location': new URL('/?magicpath=' + encodeURIComponent(magicPath), request.url).toString(),
+                            'Location': new URL('/', request.url).toString(),
                             ...CORS_HEADERS,
                         },
                     });
@@ -171,7 +170,23 @@ export default {
             // 避免走后面对 express 的兜底（它会 302 到官方前端）。见 _analysis/specs/2026-12-04-spa-routing-and-sw-design.md
             if (!isBackendPath(pathname)) {
                 if (env.ASSETS) {
-                    return env.ASSETS.fetch(request);
+                    const assetResponse = await env.ASSETS.fetch(request);
+                    const contentType = assetResponse.headers.get('content-type') || '';
+                    // 仅对 HTML 页面注入；且仅在“本地还没配后端”时生效（尊重用户已有配置）。
+                    // 注入内容来自 env（运行时），仓库里没有任何域名/密码字面量。
+                    if (backendPath && contentType.includes('text/html')) {
+                        const seed = `<script>(function(){try{var k='hostAPI';var raw=localStorage.getItem(k);if(raw){var p=JSON.parse(raw);if(p&&p.current&&p.apis&&p.apis.length)return;}var u=location.origin+${JSON.stringify(
+                            backendPath,
+                        )};var apis=[];try{apis=(JSON.parse(raw||'{}').apis||[]).filter(function(a){return a&&a.url!==u;});}catch(e){}apis.unshift({name:'\u81ea\u6258\u7ba1',url:u});localStorage.setItem(k,JSON.stringify({current:'\u81ea\u6258\u7ba1',apis:apis}));}catch(e){}})();<\/script>`;
+                        return new HTMLRewriter()
+                            .on('head', {
+                                element(element) {
+                                    element.prepend(seed, { html: true });
+                                },
+                            })
+                            .transform(assetResponse);
+                    }
+                    return assetResponse;
                 }
                 // 本地/手动部署若未配 [assets] binding（见 wrangler.toml.example），
                 // 不再抛 TypeError 造成整站 500；退化为继续走下面的路由（最终 JSON 404）。
