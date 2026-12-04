@@ -38,12 +38,23 @@ if ($Length -lt 16) {
     throw "密码长度不能小于 16 位。"
 }
 
-# 生成 URL-safe 随机字符串
+# 生成 URL-safe 随机字符串（**拒绝采样**，消除 `% 62` 的模偏差）
 $alphabet = ([char[]](48..57) + [char[]](65..90) + [char[]](97..122))
-$bytes = New-Object byte[] ($Length * 2)
-[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-$chars = foreach ($b in $bytes) { $alphabet[$b % $alphabet.Length] }
-$path = '/' + (-join $chars[0..($Length - 1)])
+$alphabetLen = $alphabet.Length              # 62
+$limit = 256 - (256 % $alphabetLen)          # 248：丢弃 >=248 的字节（256 不是 62 的整数倍）
+$sb = [System.Text.StringBuilder]::new()
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+while ($sb.Length -lt $Length) {
+    $buf = New-Object byte[] 64
+    $rng.GetBytes($buf)
+    foreach ($b in $buf) {
+        if ($sb.Length -ge $Length) { break }
+        if ([int]$b -lt $limit) {
+            [void]$sb.Append($alphabet[[int]$b % $alphabetLen])
+        }
+    }
+}
+$path = '/' + $sb.ToString()
 
 # 防御：密码不得与"保留根"（/api、/share、/download）冲突（否则语义混乱、易被猜中）
 if ($path -match '^/(api|share|download)(/|$)') {
