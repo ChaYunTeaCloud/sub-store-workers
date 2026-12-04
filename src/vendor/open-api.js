@@ -108,25 +108,51 @@ export class OpenAPI {
     // 回写缓存到 KV
     async persistCache() {
         if (!this._kvBinding) return;
-        const promises = [];
+        // KV 单值上限 25MB，留余量；超限拒绝写入（避免 put 必然失败还标"已持久化"）
+        const MAX_VALUE_BYTES = 24 * 1024 * 1024;
+
         if (this._dirty) {
             const current = JSON.stringify(this.cache, null, 2);
-            if (current !== this._cacheSnapshot) {
-                promises.push(this._kvBinding.put(this.name, current));
-                this._cacheSnapshot = current;
+            if (current === this._cacheSnapshot) {
+                // 内容未变：无需写，视为已持久化
+                this._dirty = false;
+            } else if (current.length > MAX_VALUE_BYTES) {
+                this.error(
+                    `Refusing to persist cache: value too large (${current.length} bytes)`,
+                );
+                // 保留 dirty：内容若缩小，下个请求会再尝试
+            } else {
+                try {
+                    await this._kvBinding.put(this.name, current);
+                    // 仅在写入**成功**后才更新快照/清脏位
+                    this._cacheSnapshot = current;
+                    this._dirty = false;
+                } catch (e) {
+                    this.error(
+                        `Failed to persist cache to KV: ${e.message ?? e}`,
+                    );
+                    // 保留 dirty，下个请求重试（不静默丢数据）
+                }
             }
-            this._dirty = false;
         }
+
         if (this._rootDirty) {
             const current = JSON.stringify(this.root, null, 2);
-            if (current !== this._rootSnapshot) {
-                promises.push(this._kvBinding.put('root', current));
-                this._rootSnapshot = current;
+            if (current === this._rootSnapshot) {
+                this._rootDirty = false;
+            } else if (current.length > MAX_VALUE_BYTES) {
+                this.error(
+                    `Refusing to persist root: value too large (${current.length} bytes)`,
+                );
+            } else {
+                try {
+                    await this._kvBinding.put('root', current);
+                    this._rootSnapshot = current;
+                    this._rootDirty = false;
+                } catch (e) {
+                    this.error(`Failed to persist root to KV: ${e.message ?? e}`);
+                }
             }
-            this._rootDirty = false;
-        }
-        if (promises.length > 0) {
-            await Promise.all(promises);
         }
     }
 
