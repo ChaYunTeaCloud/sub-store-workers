@@ -42,6 +42,13 @@ import {
 // （上游 2.38.x 起默认已不再是 '*'，见 ../Sub-Store/backend/src/utils/cors.js）
 const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
 
+/** 读取请求 Cookie 中某个键的值（供"种子注入"门控用）。 */
+function getCookieValue(request, name) {
+    const header = request.headers.get('Cookie') || '';
+    const match = header.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
 /**
  * 统一构造 `{ status: 'failed', message }` 形态的 JSON 失败响应。
  *
@@ -142,12 +149,17 @@ export default {
                     // 直接访问 /api/* 没带前缀，拒绝
                     return jsonFailure(401, 'Unauthorized');
                 }
-                if (pathname === backendPath) {
-                    // 精确匹配前缀，重定向到带 / 的路径
+                if (pathname === backendPath || pathname === backendPath + '/') {
+                    // 打开 /<密码>（含尾斜杠）→ 302 到根路径，密码不进地址栏/历史；
+                    // 同时下发 2 分钟有效的 HttpOnly cookie 作为"允许把后端注入页面"的
+                    // 凭据（未带该 cookie 的页面请求不会拿到后端路径，见 ASSETS 分支）。
                     return new Response(null, {
                         status: 302,
                         headers: {
-                            'Location': new URL(backendPath + '/', request.url).toString(),
+                            'Location': new URL('/', request.url).toString(),
+                            'Set-Cookie': `sub_backend_seed=${encodeURIComponent(
+                                backendPath,
+                            )}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=120`,
                             ...CORS_HEADERS,
                         },
                     });
@@ -168,7 +180,43 @@ export default {
             // 非后端路径（页面/静态资源）交给静态资源：命中文件返回文件，未命中返回 index.html（SPA 回退）。
             if (!isBackendPath($app.backendSegments, pathname)) {
                 if (env.ASSETS) {
-                    return env.ASSETS.fetch(request);
+                    const assetResponse = await env.ASSETS.fetch(request);
+                    const contentType =
+                        assetResponse.headers.get('content-type') || '';
+                    // 仅对 HTML 页面注入，且仅当请求带 sub_backend_seed cookie（值等于密码）
+                    // 时生效；未授权主机/匿名请求拿不到后端路径。
+                    const seedCookie = getCookieValue(
+                        request,
+                        'sub_backend_seed',
+                    );
+                    if (
+                        backendPath &&
+                        contentType.includes('text/html') &&
+                        seedCookie === backendPath
+                    ) {
+                        const seed = `<script>(function(){try{var k='hostAPI';var raw=localStorage.getItem(k);var p={};if(raw){try{p=JSON.parse(raw)||{};}catch(e){}}if(p&&p.current&&p.apis&&p.apis.length)return;var u=location.origin+${JSON.stringify(
+                            backendPath,
+                        ).replace(/</g, '\\u003c')};var apis=[];try{apis=(p.apis||[]).filter(function(a){return a&&a.url!==u;});}catch(e){}apis.unshift({name:'\u81ea\u6258\u7ba1',url:u});localStorage.setItem(k,JSON.stringify({current:'\u81ea\u6258\u7ba1',apis:apis}));}catch(e){}})();<\/script>`;
+                        const transformed = new HTMLRewriter()
+                            .on('head', {
+                                element(element) {
+                                    element.prepend(seed, { html: true });
+                                },
+                            })
+                            .transform(assetResponse);
+                        const headers = new Headers(transformed.headers);
+                        headers.set(
+                            'Cache-Control',
+                            'no-store, no-cache, must-revalidate',
+                        );
+                        headers.delete('Content-Length');
+                        return new Response(transformed.body, {
+                            status: transformed.status,
+                            statusText: transformed.statusText,
+                            headers,
+                        });
+                    }
+                    return assetResponse;
                 }
                 // 本地/手动部署若未配 [assets] binding，退化为继续走下面的路由（最终 JSON 404）。
                 console.warn(
