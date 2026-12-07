@@ -68,3 +68,43 @@ export function stripBackendPath(pathname, backendPath) {
     if (!matchesBackendPath(pathname, backendPath)) return pathname;
     return pathname.slice(backendPath.length) || '/';
 }
+
+/**
+ * 取路径首段（第二个 '/' 之前）：`/api/utils/env` -> `/api`；`/api` -> `/api`；`/` -> `/`。
+ * 用于把请求归到"后端路由"或"页面/静态资源"两大类。
+ *
+ * @param {string} pathname
+ * @returns {string}
+ */
+export function firstSegment(pathname) {
+    const idx = pathname.indexOf('/', 1);
+    return idx === -1 ? pathname : pathname.slice(0, idx);
+}
+
+/**
+ * 后端非页面路由的首段集合，由 express 垫片（vendor/express.js）在路由注册时运行时收集
+ * （每个已注册 pattern 的首段，如 `/api`、`/share`、`/download`）。
+ * 以此判定为后端的请求走 express 路由；其余一律视为页面/静态资源（SPA）。
+ * 使用前必须已注册完路由（在 `$app.handleRequest` 之前）；垫片把 `/` 兜底排除在外。
+ *
+ * @param {Set<string>} segments - 路由首段集合
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+export function isBackendPath(segments, pathname) {
+    if (!(segments instanceof Set)) return false;
+    return segments.has(firstSegment(pathname));
+}
+
+/**
+ * 密码前缀是否与某个后端路由首段冲突（等于该段，或以 `段 + '/'` 开头）
+ * 命中时后端仍可用，但语义混乱且易被猜中，应改随机密码
+ *
+ * @param {Set<string>} segments - 路由首段集合
+ * @param {string} backendPath - 已归一化的密码前缀
+ * @returns {boolean}
+ */
+export function isReservedBackendPath(segments, backendPath) {
+    if (!backendPath || !(segments instanceof Set)) return false;
+    return segments.has(firstSegment(backendPath));
+}

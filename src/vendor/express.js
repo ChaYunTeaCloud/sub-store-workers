@@ -1,6 +1,7 @@
 /** Sub-Store Workers Express 适配层 */
 
 import { ENV } from './open-api';
+import { firstSegment } from '@/utils/backend-path';
 
 export default function express({ substore: $ }) {
     const DEFAULT_HEADERS = {
@@ -16,6 +17,13 @@ export default function express({ substore: $ }) {
     const handlers = [];
     // 中间件栈
     const middlewares = [];
+    // 后端路由"首段"集合：路由注册时**运行时**收集（见 registerBackendSegment）。
+    const backendSegments = new Set();
+    function registerBackendSegment(pattern) {
+        if (typeof pattern !== 'string' || pattern === '/') return;
+        const seg = firstSegment(pattern);
+        if (seg && seg !== '/') backendSegments.add(seg);
+    }
 
     // HTTP 方法
     const METHODS_NAMES = [
@@ -40,6 +48,7 @@ export default function express({ substore: $ }) {
     METHODS_NAMES.forEach((method) => {
         app[method.toLowerCase()] = (pattern, callback) => {
             handlers.push({ method, pattern, callback });
+            registerBackendSegment(pattern);
         };
     });
 
@@ -49,6 +58,7 @@ export default function express({ substore: $ }) {
         METHODS_NAMES.forEach((method) => {
             chainApp[method.toLowerCase()] = (callback) => {
                 handlers.push({ method, pattern, callback });
+                registerBackendSegment(pattern);
                 return chainApp;
             };
         });
@@ -57,6 +67,9 @@ export default function express({ substore: $ }) {
 
     // 空操作
     app.start = () => {};
+
+    // 暴露"后端路由首段"集合，供 src/index.js 做「后端 / 页面」切分判断（isBackendPath）。
+    app.backendSegments = backendSegments;
 
     /** 处理请求 */
     app.handleRequest = async (request) => {

@@ -35,6 +35,7 @@ import {
     normalizeBackendPath,
     matchesBackendPath,
     stripBackendPath,
+    isBackendPath,
 } from '@/utils/backend-path';
 
 // CORS 响应头。集中在一处，便于后续从 '*' 收紧为白名单时单点修改
@@ -162,6 +163,17 @@ export default {
                     }
                     request = new Request(newUrl.toString(), request);
                 }
+            }
+
+            // 非后端路径（页面/静态资源）交给静态资源：命中文件返回文件，未命中返回 index.html（SPA 回退）。
+            if (!isBackendPath($app.backendSegments, pathname)) {
+                if (env.ASSETS) {
+                    return env.ASSETS.fetch(request);
+                }
+                // 本地/手动部署若未配 [assets] binding，退化为继续走下面的路由（最终 JSON 404）。
+                console.warn(
+                    '[Security] ASSETS binding missing; page path not served, falling through',
+                );
             }
 
             // 注入环境变量

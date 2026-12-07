@@ -5,6 +5,9 @@ import {
     normalizeBackendPath,
     matchesBackendPath,
     stripBackendPath,
+    firstSegment,
+    isBackendPath,
+    isReservedBackendPath,
 } from '@/utils/backend-path';
 
 describe('backend path', function () {
@@ -78,6 +81,66 @@ describe('backend path', function () {
                 '/secretFOO/api',
             );
             expect(stripBackendPath('/api/subs', '')).to.equal('/api/subs');
+        });
+    });
+
+    describe('firstSegment', function () {
+        it('extracts the first path segment', function () {
+            expect(firstSegment('/api/utils/env')).to.equal('/api');
+            expect(firstSegment('/api')).to.equal('/api');
+            expect(firstSegment('/share/sub/MySub')).to.equal('/share');
+            expect(firstSegment('/')).to.equal('/');
+        });
+    });
+
+    describe('isBackendPath', function () {
+        const segments = new Set(['/api', '/share', '/download']);
+
+        it('treats backend paths as backend', function () {
+            expect(isBackendPath(segments, '/api/utils/env')).to.equal(true);
+            expect(isBackendPath(segments, '/api')).to.equal(true);
+            expect(isBackendPath(segments, '/share/sub/MySub')).to.equal(true);
+            expect(isBackendPath(segments, '/download/MySub')).to.equal(true);
+        });
+
+        it('treats pages, assets and lookalikes as non-backend', function () {
+            expect(isBackendPath(segments, '/')).to.equal(false);
+            expect(isBackendPath(segments, '/subs')).to.equal(false);
+            expect(isBackendPath(segments, '/index.js')).to.equal(false);
+            expect(isBackendPath(segments, '/assets/main-abc12345.js')).to.equal(
+                false,
+            );
+            expect(isBackendPath(segments, '/apifoo')).to.equal(false);
+            expect(isBackendPath(segments, '/api-docs')).to.equal(false);
+            expect(isBackendPath(segments, '/sharing')).to.equal(false);
+        });
+
+        it('tolerates a non-Set segments argument', function () {
+            expect(isBackendPath(undefined, '/api')).to.equal(false);
+        });
+    });
+
+    describe('isReservedBackendPath', function () {
+        const segments = new Set(['/api', '/share', '/download']);
+
+        it('flags reserved segments and their descendants', function () {
+            expect(isReservedBackendPath(segments, '/api')).to.equal(true);
+            expect(isReservedBackendPath(segments, '/api/x')).to.equal(true);
+            expect(isReservedBackendPath(segments, '/share/sub')).to.equal(
+                true,
+            );
+            expect(
+                isReservedBackendPath(segments, '/download/collection/x'),
+            ).to.equal(true);
+        });
+
+        it('ignores lookalikes and blank secrets', function () {
+            expect(isReservedBackendPath(segments, '/apifoo')).to.equal(false);
+            expect(isReservedBackendPath(segments, '/api-docs')).to.equal(
+                false,
+            );
+            expect(isReservedBackendPath(segments, '')).to.equal(false);
+            expect(isReservedBackendPath(segments, undefined)).to.equal(false);
         });
     });
 });
