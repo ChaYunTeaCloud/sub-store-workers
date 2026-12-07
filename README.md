@@ -24,6 +24,9 @@ Sub-Store 后端的 Cloudflare Workers 移植版
 >
 > **自动部署**：本仓库已内置 GitHub Actions 工作流，每天自动检测上游 Sub-Store 更新并部署到 Cloudflare。只需配置 Secrets 即可开启，无需本地操作。详见 [GitHub Actions 自动同步上游](#同步更新)。
 >
+> **主要修改说明**：
+> 1. Worker 自托管前端；
+>
 > **来源**：本仓库衍生自 [`Yu9191/sub-store-workers`](https://github.com/Yu9191/sub-store-workers)
 >
 > 许可与致谢见文末「致谢 / 许可证」。

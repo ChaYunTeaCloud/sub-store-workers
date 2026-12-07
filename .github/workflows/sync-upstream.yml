@@ -163,6 +163,17 @@ jobs:
             echo "::warning::Worker bundle gzipped size ${GZIP_KB} KB exceeds Cloudflare free tier 3 MiB limit (paid plan required)"
           fi
 
+      - name: Build frontend (Sub-Store-Front-End)
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          git clone --depth 1 https://github.com/sub-store-org/Sub-Store-Front-End.git Sub-Store-Front-End
+          cd Sub-Store-Front-End
+          pnpm install --no-frozen-lockfile
+          npx vite build
+          rm -rf ../sub-store-workers/frontend-dist
+          cp -r dist ../sub-store-workers/frontend-dist
+          echo "frontend files: $(find ../sub-store-workers/frontend-dist -type f | wc -l)"
+
       - name: Generate wrangler.toml
         if: steps.check.outputs.needed == 'true'
         working-directory: sub-store-workers
@@ -176,6 +187,11 @@ jobs:
           [[kv_namespaces]]
           binding = "SUB_STORE_DATA"
           id = "__KV_ID__"
+
+          [assets]
+          directory = "./frontend-dist"
+          binding = "ASSETS"
+          not_found_handling = "single-page-application"
 
           [triggers]
           crons = ["55 15 * * *"]
