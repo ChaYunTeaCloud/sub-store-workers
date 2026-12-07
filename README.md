@@ -23,6 +23,10 @@ Sub-Store 后端的 Cloudflare Workers 移植版
 > **注意**：一键部署按钮**仅供参考**，由于项目需要本地构建（esbuild + Sub-Store 源码），实际无法直接通过此按钮完成部署。请参照下方[手动部署步骤](#部署)。
 >
 > **自动部署**：本仓库已内置 GitHub Actions 工作流，每天自动检测上游 Sub-Store 更新并部署到 Cloudflare。只需配置 Secrets 即可开启，无需本地操作。详见 [GitHub Actions 自动同步上游](#同步更新)。
+>
+> **来源**：本仓库衍生自 [`Yu9191/sub-store-workers`](https://github.com/Yu9191/sub-store-workers)
+>
+> 许可与致谢见文末「致谢 / 许可证」。
 
 ## 简介
 
@@ -595,10 +599,13 @@ https://raw.githubusercontent.com/Yu9191/sub-store-workers/main/surge/SubStorePa
 
 ## 致谢
 
-基于 [Sub-Store](https://github.com/sub-store-org/Sub-Store) 项目，感谢原作者及所有贡献者。
+本项目**衍生自** [`Yu9191/sub-store-workers`](https://github.com/Yu9191/sub-store-workers)。感谢原作者及所有贡献者。
 
 QuickJS WASM Script Operator 适配来自用户 PR，贡献者：`0xPoker`。
 
 ## 许可证
 
-GPL V3
+**AGPL-3.0**（GNU Affero General Public License v3.0）。
+
+- 本仓库的构建产物打包并运行上游 [`sub-store-org/Sub-Store`](https://github.com/sub-store-org/Sub-Store) 的后端代码；
+- 前端 [`Sub-Store-Front-End`](https://github.com/sub-store-org/Sub-Store-Front-End) 为 GPL-3.0，仅在本仓库的构建流程中使用、不再分发。
