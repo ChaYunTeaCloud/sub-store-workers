@@ -25,7 +25,7 @@ Sub-Store 后端的 Cloudflare Workers 移植版
 > **自动部署**：本仓库已内置 GitHub Actions 工作流，每天自动检测上游 Sub-Store 更新并部署到 Cloudflare。只需配置 Secrets 即可开启，无需本地操作。详见 [GitHub Actions 自动同步上游](#同步更新)。
 >
 > **主要修改说明**：
-> 1. Worker 自托管前端；
+> 1. 可选自托管前端：设 GitHub Variable `SELF_HOSTED_FRONTEND=true` 后，Worker 将部署前端（主要是为了解决使用访问令牌时的跨域问题）；默认（不设置该变量）为使用官方前端模式。
 >
 > **来源**：本仓库衍生自 [`Yu9191/sub-store-workers`](https://github.com/Yu9191/sub-store-workers)
 >
@@ -166,6 +166,10 @@ npm run deploy:pages
 </details>
 
 ### 5. 连接前端
+
+> **两种模式二选一**：
+> - **官方前端（默认）**：打开 [Sub-Store 前端](https://sub-store.vercel.app)，后端地址格式见下；
+> - **自托管前端**（GitHub Actions 部署设置变量 `SELF_HOSTED_FRONTEND=true`）：直接打开 `https://<your domain>/<your key>` 即可，与官方前端一样，自部署前端会自动配置后端地址
 
 打开 [Sub-Store 前端](https://sub-store.vercel.app)，后端地址格式：
 
@@ -529,7 +533,19 @@ Account Resources 选择 **Include → 你的账号**。
 | `WORKERS_SUBDOMAIN` | Workers 子域名 | 例如 `sub-store2`（即 `*.sub-store2.workers.dev` 中的部分）|
 | `BARK_KEY` | Bark 推送 Key | 可选，用于成功/失败通知 |
 
-**3. 手动触发验证**
+**3. 前端模式（可选）—— GitHub Variables**
+
+默认部署为「官方前端模式」：Worker 只做后端，前端用官方 <https://sub-store.vercel.app>，后端地址填 `https://你的域名/你的密码`。
+
+想由 Worker 同时**自托管前端**（打开自己的域名就是界面、同源免跨域、`/<密码>` 干净入口），在 仓库 Settings → Secrets and variables → Actions → **Variables** 添加：
+
+| 变量名 | 值 | 说明 |
+|---|---|---|
+| `SELF_HOSTED_FRONTEND` | `true` | 自托管前端；不设/其他值 = 官方前端模式 |
+
+> 自托管模式会额外构建并托管前端，占用一点构建时间与 Worker 请求；官方模式更省、更标准。
+
+**4. 手动触发验证**
 
 打开仓库 Actions 页面 → Sync Upstream Sub-Store → Run workflow → 勾选 `force = true` → Run。
 

@@ -89,11 +89,19 @@ export default function register($app) {
             }
         });
 
-    // Redirect to vercel webpage
+    // 兜底：自部署模式（有 ASSETS）下页面已被切分，这里对"无效后端路径"回 404；
+    // 官方模式（无 ASSETS）没有自托管前端，直接 302 去官方。
     $app.get('/', async (req, res) => {
-        res.set('location', 'https://sub-store.vercel.app/')
-            .status(302)
-            .end();
+        if (globalThis.__workerEnv?.ASSETS) {
+            res.status(404).json({
+                status: 'failed',
+                message: 'ERROR: 404 not found',
+            });
+        } else {
+            res.set('location', 'https://sub-store.vercel.app/')
+                .status(302)
+                .end();
+        }
     });
 
     $app.all('/', (_, res) => {
@@ -136,12 +144,16 @@ function getEnv(req, res) {
             env: exposedEnv,
         },
     };
+    // 自托管模式（有 ASSETS）指引用本域；官方模式保留原指引（官方前端 + 配本后端）
+    const guide = globalThis.__workerEnv?.ASSETS
+        ? '您已自托管前端：请打开本站根路径或 /<密码> 入口（后端地址将自动配置）使用。'
+        : '⚠️⚠️⚠️ 您当前看到的是后端的响应. 若想配合前端使用, 可访问官方前端 https://sub-store.vercel.app 后自行配置后端地址, 或一键配置后端 https://sub-store.vercel.app?api=https://a.com/xxx (假设 https://a.com 是你后端的域名, /xxx 是自定义路径). 需注意 HTTPS 前端无法请求非本地的 HTTP 后端(部分浏览器上也无法访问本地 HTTP 后端). 请配置反代或在局域网自建 HTTP 前端. 如果还有问题, 可查看此排查说明: https://t.me/zhetengsha/1068';
     res.set('Content-Type', 'application/json;charset=UTF-8').send(
         JSON.stringify(
             {
                 status: 'success',
                 data: {
-                    guide: '⚠️⚠️⚠️ 您当前看到的是后端的响应. 若想配合前端使用, 可访问官方前端 https://sub-store.vercel.app 后自行配置后端地址, 或一键配置后端 https://sub-store.vercel.app?api=https://a.com/xxx (假设 https://a.com 是你后端的域名, /xxx 是自定义路径). 需注意 HTTPS 前端无法请求非本地的 HTTP 后端(部分浏览器上也无法访问本地 HTTP 后端). 请配置反代或在局域网自建 HTTP 前端. 如果还有问题, 可查看此排查说明: https://t.me/zhetengsha/1068',
+                    guide,
                     ...env,
                     meta,
                     feature,
