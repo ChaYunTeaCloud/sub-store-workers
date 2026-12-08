@@ -169,7 +169,30 @@ jobs:
           git clone --depth 1 https://github.com/sub-store-org/Sub-Store-Front-End.git Sub-Store-Front-End
           cd Sub-Store-Front-End
           pnpm install --no-frozen-lockfile
+          # 1) 让已有浏览器里的旧 SW 能自动更新（新版本部署后自动替换）
+          sed -i 's#registerType: "prompt"#registerType: "autoUpdate"#' vite.config.ts
+          # 2) 让 SW 不再处理整页导航：navigateFallbackDenylist 命中一切 改为 NavigationRoute 永不生效（资源缓存保留）
+          sed -i -E 's#^([[:space:]]*)navigateFallbackDenylist:.*$#\1navigateFallbackDenylist: [/.*/],#' vite.config.ts
+          # 3) 不预缓存 HTML：避免 SW 回吐旧 index.html、绕过 Worker 的运行时注入
+          sed -i -E "s#^([[:space:]]*workbox:[[:space:]]*\{)[[:space:]]*\$#\1\n          globIgnores: ['**/*.html'],#" vite.config.ts
+          # 三处补丁必须生效，否则上游改版会让 SW 回退到抢导航
+          if ! grep -qF 'navigateFallbackDenylist: [/.*/]' vite.config.ts; then
+            echo "::error::frontend patch failed: navigateFallbackDenylist not set to deny-all"; exit 1
+          fi
+          if ! grep -q "globIgnores" vite.config.ts; then
+            echo "::error::frontend patch failed: globIgnores not added (HTML would be precached)"; exit 1
+          fi
+          if ! grep -q 'registerType: "autoUpdate"' vite.config.ts; then
+            echo "::error::frontend patch failed: registerType not changed"; exit 1
+          fi
           npx vite build
+          # 构建产物的 SW 必须已把导航 denylist 设为命中所有内容、且未预缓存 index.html
+          if ! grep -qF 'denylist:[/.*/]' dist/sw.js; then
+            echo "::error::emitted SW does not deny-all navigations (dist/sw.js)"; exit 1
+          fi
+          if grep -qE 'url: ?"index\.html"' dist/sw.js; then
+            echo "::error::index.html is still precached by the SW (would bypass Worker injection)"; exit 1
+          fi
           rm -rf ../sub-store-workers/frontend-dist
           cp -r dist ../sub-store-workers/frontend-dist
           echo "frontend files: $(find ../sub-store-workers/frontend-dist -type f | wc -l)"
