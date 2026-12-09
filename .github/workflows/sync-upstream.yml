@@ -257,7 +257,7 @@ jobs:
           npx wrangler deploy 2>&1 | sed -E "$SED"
 
       - name: Prepare Pages bundle
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && vars.DEPLOY_PAGES != 'false'
         working-directory: sub-store-workers
         run: |
           mkdir -p pages-dist
@@ -265,7 +265,7 @@ jobs:
           cp dist/quickjs.wasm pages-dist/quickjs.wasm
 
       - name: Deploy Pages
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && vars.DEPLOY_PAGES != 'false'
         working-directory: sub-store-workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -282,7 +282,7 @@ jobs:
             --commit-dirty=true 2>&1 | sed -E "$SED"
 
       - name: Set Pages environment variables
-        if: steps.check.outputs.needed == 'true'
+        if: steps.check.outputs.needed == 'true' && vars.DEPLOY_PAGES != 'false'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

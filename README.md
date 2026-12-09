@@ -543,7 +543,17 @@ Account Resources 选择 **Include → 你的账号**。
 |---|---|---|
 | `SELF_HOSTED_FRONTEND` | `true` | 自托管前端；不设/其他值 = 官方前端模式 |
 
-> 自托管模式会额外构建并托管前端，占用一点构建时间与 Worker 请求；官方模式更省、更标准。
+> 注：自托管模式会额外构建并托管前端，占用一点构建时间与 Worker 请求。
+
+**Pages 部署开关（可选）—— 同上述 Variables**
+
+默认**部署 Pages**（`*.pages.dev` 备用 API 地址，国内可直连）。若你有自定义域名、不需要 Pages 副本：
+
+| 变量名 | 值 | 说明 |
+|---|---|---|
+| `DEPLOY_PAGES` | `false` | 跳过 Pages 部署；不设/其他值 = 部署 Pages |
+
+> 有自定义域的用户可设 `DEPLOY_PAGES=false` 关掉 Pages 的部署
 
 **4. 手动触发验证**
 
